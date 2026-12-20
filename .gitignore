@@ -1,0 +1,21 @@
+# Secrets et données locales — ne jamais committer
+config.json
+tokens.json
+pending_auth.json
+history.jsonl
+queue.json
+.tiktok-manager/
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Exports et médias
+*.csv
+*.mp4
+*.mov
+*.webm
+
+# Build
+dist/
