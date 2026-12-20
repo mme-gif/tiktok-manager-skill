@@ -28,7 +28,7 @@ Lance `doctor`. Il dit ce qui manque, et l'étape suivante en découle :
 |---|---|
 | App non configurée | Guide l'utilisateur avec `references/setup.md` (création de l'app sur developers.tiktok.com), puis `setup --client-key … --client-secret …`. Demande-lui de lancer lui-même cette commande ou d'exporter `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET`, plutôt que de coller le secret dans le chat. |
 | Pas de compte connecté | `auth login` (ouvre le navigateur et capte la redirection sur `127.0.0.1:8765`). Sans navigateur local (bac à sable, serveur) : `auth url`, l'utilisateur ouvre le lien, puis te renvoie l'URL de redirection pour `auth exchange "<url>"`. |
-| Réseau injoignable | L'environnement bloque `open.tiktokapis.com`. Dis-le clairement : le skill doit tourner là où Internet est ouvert (Claude Code, poste local) ou le domaine doit être autorisé. |
+| Réseau injoignable | L'environnement bloque `open.tiktokapis.com` (cas fréquent du bac à sable cloud). Si tu as un shell ou un accès fichiers sur l'ordinateur de l'utilisateur, lance le script là-bas (ses jetons sont dans son `~/.tiktok-manager`). Sinon, dis-le clairement : il faut Claude Code / un poste local, ou autoriser le domaine dans les réglages réseau. |
 | Scopes manquants | Le scope n'est pas activé dans l'app TikTok, ou l'utilisateur ne l'a pas coché. Corrige l'app, puis relance `auth login`. |
 
 Le jeton d'accès dure 24 h ; le script le rafraîchit tout seul (le refresh token dure environ 1 an).
@@ -91,6 +91,10 @@ Confidentialité : `PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_C
 (alias : `public`, `amis`, `abonnes`, `prive`). Elle doit figurer dans les options de
 `creator-info`.
 
+`--fallback-draft` (aussi sur `queue add`) bascule automatiquement en brouillon si TikTok refuse la
+publication directe parce que l'app n'est pas encore auditée : utile pour une automatisation qui ne
+doit jamais échouer.
+
 Le brouillon (`--draft`) est le bon choix quand l'utilisateur veut ajouter une musique tendance ou
 des effets : l'API ne pose pas de son sur une vidéo directe.
 
@@ -118,6 +122,9 @@ La file d'attente ne publie rien toute seule : il faut lancer `queue run` régul
 toutes les 15 min, ou une tâche planifiée Claude). Dis-le à l'utilisateur au moment où il planifie,
 et propose de mettre en place ce déclencheur. Le récapitulatif et l'accord de l'utilisateur ont lieu
 au moment du `queue add`, puisque c'est là qu'il choisit les réglages.
+
+Sous Windows, le dépôt fournit `connecter-tiktok.bat` (double-clic) pour configurer l'app et connecter
+le compte sans terminal ; une tâche planifiée Windows (`schtasks /SC MINUTE /MO 15`) remplace cron.
 
 ## 5. Réglages
 

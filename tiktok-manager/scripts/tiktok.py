@@ -45,7 +45,7 @@ import urllib.request
 import webbrowser
 from collections import Counter, defaultdict
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 API_BASE = os.environ.get("TIKTOK_API_BASE", "https://open.tiktokapis.com").rstrip("/")
 AUTH_URL = os.environ.get("TIKTOK_AUTH_URL", "https://www.tiktok.com/v2/auth/authorize/")
@@ -265,6 +265,8 @@ def load_config():
         cfg["client_key"] = os.environ["TIKTOK_CLIENT_KEY"]
     if os.environ.get("TIKTOK_CLIENT_SECRET"):
         cfg["client_secret"] = os.environ["TIKTOK_CLIENT_SECRET"]
+    cfg["client_key"] = "".join((cfg.get("client_key") or "").split())
+    cfg["client_secret"] = "".join((cfg.get("client_secret") or "").split())
     return cfg
 
 
@@ -493,10 +495,11 @@ def login_local(cfg, open_browser=True, timeout=300):
 
 def cmd_setup(args):
     cfg = load_config()
+    # nettoie les espaces / retours à la ligne souvent collés avec les identifiants
     if args.client_key:
-        cfg["client_key"] = args.client_key
+        cfg["client_key"] = "".join(args.client_key.split())
     if args.client_secret:
-        cfg["client_secret"] = args.client_secret
+        cfg["client_secret"] = "".join(args.client_secret.split())
     if args.redirect_uri:
         cfg["redirect_uri"] = args.redirect_uri
     if args.scopes:
@@ -1038,7 +1041,19 @@ def post_video(cfg, args):
         report["request"] = {"endpoint": endpoint, "body": body}
         return report
 
-    data = api(cfg, "POST", endpoint, body=body)["data"]
+    try:
+        data = api(cfg, "POST", endpoint, body=body)["data"]
+    except TikTokError as e:
+        fallback_codes = ("unaudited_client_can_only_post_to_private_accounts", "privacy_level_option_mismatch")
+        if getattr(args, "fallback_draft", False) and not args.draft and e.code in fallback_codes:
+            info(f"… publication directe refusée ({e.code}), envoi en brouillon à la place")
+            endpoint = "/v2/post/publish/inbox/video/init/"
+            body = {"source_info": source_info}
+            report["mode"] = "draft"
+            report["fallback_from"] = e.code
+            data = api(cfg, "POST", endpoint, body=body)["data"]
+        else:
+            raise
     publish_id = data["publish_id"]
     report["publish_id"] = publish_id
     if not is_url:
@@ -1140,7 +1155,8 @@ def cmd_queue(args):
                 "privacy": normalize_privacy(args.privacy) or cfg["defaults"].get("privacy_level"),
                 "disable_comment": args.disable_comment, "disable_duet": args.disable_duet,
                 "disable_stitch": args.disable_stitch, "aigc": args.aigc, "draft": args.draft,
-                "cover_ms": args.cover_ms, "when": when, "status": "pending", "created": now_ts()}
+                "cover_ms": args.cover_ms, "when": when, "status": "pending", "created": now_ts(),
+                "fallback_draft": bool(args.fallback_draft)}
         if not item["draft"] and not item["privacy"]:
             die("Précisez --privacy pour une publication directe planifiée.")
         q.append(item)
@@ -1169,13 +1185,15 @@ def cmd_queue(args):
                                     disable_comment=item["disable_comment"], disable_duet=item["disable_duet"],
                                     disable_stitch=item["disable_stitch"], brand_content=None, brand_organic=None,
                                     aigc=item["aigc"], cover_ms=item.get("cover_ms"), draft=item["draft"],
-                                    no_default_tags=False, dry_run=args.dry_run, wait=True)
+                                    no_default_tags=False, dry_run=args.dry_run, wait=True,
+                                    fallback_draft=item.get("fallback_draft", False))
             try:
                 r = post_video(cfg, ns)
                 if not args.dry_run:
                     st = (r.get("status") or {}).get("status")
                     item["status"] = "failed" if st == "FAILED" else "done"
                     item["publish_id"] = r.get("publish_id")
+                    item["mode"] = r.get("mode")
                     item["result"] = st
                 results.append({"id": item["id"], "ok": True, "result": r})
             except SystemExit:
@@ -1336,6 +1354,8 @@ def build_parser():
     tri(pv, "disable-stitch", "désactiver le collage", "autoriser le collage")
     tri(pv, "aigc", "marquer comme contenu généré par IA", "")
     pv.add_argument("--cover-ms", type=int, help="image de couverture (ms)")
+    pv.add_argument("--fallback-draft", action="store_true",
+                    help="si TikTok refuse la publication directe (app non auditée), envoyer en brouillon")
     common(pv)
 
     pp = psub.add_parser("photos", help="publier un carrousel photo (URLs https)")
@@ -1364,6 +1384,7 @@ def build_parser():
     q.add_argument("--aigc", action="store_true", default=None)
     q.add_argument("--cover-ms", type=int)
     q.add_argument("--draft", action="store_true")
+    q.add_argument("--fallback-draft", action="store_true", help="brouillon si la publication directe est refusée")
     q.add_argument("--all", action="store_true", help="afficher aussi les publications passées")
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(func=cmd_queue)

@@ -52,6 +52,9 @@ assert len(ups)==2, ups
 assert ups[0][0]==\"bytes 0-10485759/%d\"%total, ups[0]
 assert ups[-1][0].endswith(\"-%d/%d\"%(total-1,total))
 assert sum(x[1] for x in ups)==total'"
+expect_fail "app non auditée sans repli" $T post video $TMPH/small.mp4 --title "UNAUDITED" --privacy prive
+check "repli brouillon auto" bash -c "$T --json post video $TMPH/small.mp4 --title 'UNAUDITED' --privacy prive --fallback-draft | python3 -c 'import json,sys;d=json.load(sys.stdin);assert d[\"mode\"]==\"draft\" and d[\"fallback_from\"]'"
+check "setup nettoie les espaces" bash -c "$T setup --client-key \$'  ck\\n' --client-secret cs && python3 -c \"import json;assert json.load(open('$TMPH/config.json'))['client_key']=='ck'\""
 check "post brouillon" $T post video $TMPH/small.mp4 --draft
 check "post URL" $T post video https://exemple.com/v.mp4 --privacy public --title "url"
 check "post photos" $T post photos https://exemple.com/a.jpg https://exemple.com/b.jpg --title "Carrousel" --privacy public

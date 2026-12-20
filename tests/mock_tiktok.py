@@ -99,6 +99,9 @@ class H(BaseHTTPRequestHandler):
                                        "privacy_level_options": ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
                                        "comment_disabled": False, "duet_disabled": True, "stitch_disabled": False,
                                        "max_video_post_duration_sec": 600}))
+        if u.path == "/v2/post/publish/video/init/" and "UNAUDITED" in body.get("post_info", {}).get("title", ""):
+            return self._send(403, {"error": {"code": "unaudited_client_can_only_post_to_private_accounts",
+                                              "message": "unaudited", "log_id": "x"}})
         if u.path in ("/v2/post/publish/video/init/", "/v2/post/publish/inbox/video/init/"):
             si = body["source_info"]
             if si["source"] == "FILE_UPLOAD":
