@@ -118,6 +118,9 @@ ERROR_HINTS = {
     "unaudited_client_can_only_post_to_private_accounts":
         "App non auditée : le compte TikTok doit être PRIVÉ pour publier, et les posts seront en SELF_ONLY. "
         "Passez l'audit TikTok pour lever la restriction.",
+    "invalid_client": "Client key ou client secret refusé : recopiez-les depuis le portail (bonne version : Sandbox ou Production) puis relancez `setup`.",
+    "invalid_grant": "Code d'autorisation expiré ou déjà utilisé : relancez `auth login`.",
+    "invalid_request": "Requête refusée : vérifiez que la redirect_uri est identique à celle du portail.",
     "privacy_level_option_mismatch": "Le niveau de confidentialité n'est pas autorisé : vérifiez `creator-info`.",
     "url_ownership_unverified": "PULL_FROM_URL exige un domaine vérifié dans le portail développeur.",
     "file_format_check_failed": "Format refusé : utilisez MP4/MOV/WebM (H.264 conseillé).",
@@ -314,6 +317,8 @@ def parse_api(status, body):
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise TikTokError(f"Réponse illisible (HTTP {status}) : {body[:200]!r}", http_status=status)
     err = payload.get("error") or {}
+    if isinstance(err, str):   # format OAuth : {"error": "invalid_client", "error_description": "..."}
+        err = {"code": err, "message": payload.get("error_description") or err, "log_id": payload.get("log_id")}
     code = err.get("code")
     if (code and code != "ok") or status >= 400:
         msg = err.get("message") or payload.get("error_description") or f"HTTP {status}"
