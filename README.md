@@ -37,7 +37,7 @@ organisation l'autorise).
 **Claude Code** :
 
 ```bash
-git clone https://github.com/<vous>/tiktok-manager-skill.git
+git clone https://github.com/mme-gif/tiktok-manager-skill.git
 cp -r tiktok-manager-skill/tiktok-manager ~/.claude/skills/
 ```
 
