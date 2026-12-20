@@ -94,6 +94,7 @@ MAX_VIDEO_BYTES = 4 * 1024 * MB
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 JSON_MODE = False
+RAISE_ON_DIE = False   # dans `queue run`, une erreur fatale ne doit pas interrompre toute la file
 
 
 # ─────────────────────────────── utilitaires ────────────────────────────────
@@ -140,6 +141,8 @@ def info(msg):
 
 
 def die(msg, code=1, extra=None):
+    if RAISE_ON_DIE:
+        raise TikTokError(msg, code=(extra or {}).get("code"))
     if JSON_MODE:
         payload = {"ok": False, "error": msg}
         if extra:
@@ -979,8 +982,8 @@ def resolve_post_settings(cfg, args, ci):
             ". Utilisez --privacy (TikTok exige un choix explicite de l'utilisateur).",
             extra={"privacy_level_options": options})
     if options and privacy not in options:
-        die(f"Confidentialité {privacy} non autorisée pour ce compte. Options : {', '.join(options)}",
-            extra={"privacy_level_options": options})
+        raise TikTokError(f"privacy_level_option_mismatch : {privacy} non autorisée pour ce compte. "
+                          f"Options : {', '.join(options)}", code="privacy_level_option_mismatch")
     def flag(name, account_disabled_key):
         v = getattr(args, name, None)
         val = d.get(name, False) if v is None else v
@@ -1023,11 +1026,22 @@ def post_video(cfg, args):
     else:
         source_info = {"source": "PULL_FROM_URL", "video_url": source}
 
+    settings = None
+    if not args.draft:
+        try:
+            settings = resolve_post_settings(cfg, args, ci)
+        except TikTokError as e:
+            if not getattr(args, "fallback_draft", False):
+                raise
+            info(f"… {e} → envoi en brouillon")
+            args.draft = True
+            report["mode"] = "draft"
+            report["fallback_from"] = e.code
+        report["privacy_level_options"] = ci.get("privacy_level_options")
     if args.draft:
         endpoint = "/v2/post/publish/inbox/video/init/"
         body = {"source_info": source_info}
     else:
-        settings = resolve_post_settings(cfg, args, ci)
         post_info = {"title": build_title(args.title, cfg, args.no_default_tags), **settings}
         if args.cover_ms is not None:
             post_info["video_cover_timestamp_ms"] = int(args.cover_ms)
@@ -1177,7 +1191,19 @@ def cmd_queue(args):
         q = [i for i in q if i["id"] != args.item_id]
         write_json(QUEUE_PATH, q)
         out({"ok": before != len(q)}, "✔ Retiré." if before != len(q) else "ID introuvable.")
+    elif args.action == "retry":
+        n = 0
+        for i in q:
+            if i["status"] == "failed" and (not args.source or i["id"] == args.source):
+                i["status"] = "pending"
+                i["when"] = now_ts()
+                i.pop("error", None)
+                n += 1
+        write_json(QUEUE_PATH, q)
+        out({"ok": True, "requeued": n}, f"✔ {n} publication(s) remise(s) en file.")
     elif args.action == "run":
+        global RAISE_ON_DIE
+        RAISE_ON_DIE = True
         due = [i for i in q if i["status"] == "pending" and i["when"] <= now_ts()]
         results = []
         for item in sorted(due, key=lambda i: i["when"]):
@@ -1196,9 +1222,6 @@ def cmd_queue(args):
                     item["mode"] = r.get("mode")
                     item["result"] = st
                 results.append({"id": item["id"], "ok": True, "result": r})
-            except SystemExit:
-                item["status"] = "failed"
-                results.append({"id": item["id"], "ok": False})
             except TikTokError as e:
                 item["status"] = "failed"
                 item["error"] = str(e)
@@ -1373,7 +1396,7 @@ def build_parser():
     po.set_defaults(func=cmd_post)
 
     q = sub.add_parser("queue", help="publications planifiées")
-    q.add_argument("action", choices=["add", "list", "remove", "run"])
+    q.add_argument("action", choices=["add", "list", "remove", "run", "retry"])
     q.add_argument("source", nargs="?", help="fichier/URL (add) ou ID (remove)")
     q.add_argument("--when", help="'2026-12-24 18:00' ou '+2h'")
     q.add_argument("--title", default="")
