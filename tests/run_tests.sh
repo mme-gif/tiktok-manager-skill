@@ -38,7 +38,7 @@ check "config set privacy" $T config set privacy_level prive
 check "config show masque le secret" bash -c "$T config show | grep -q 'cs…'"
 
 head -c 1000000 /dev/urandom > $TMPH/small.mp4
-head -c $((23*1024*1024+123)) /dev/urandom > $TMPH/big.mp4
+head -c $((70*1024*1024+123)) /dev/urandom > $TMPH/big.mp4
 expect_fail "privacy non autorisée" $T post video $TMPH/small.mp4 --privacy abonnes --title x
 check "dry-run n'envoie rien" bash -c "$T --json post video $TMPH/small.mp4 --title 'Test' --privacy public --dry-run | python3 -c 'import json,sys;d=json.load(sys.stdin);assert d[\"dry_run\"] and \"#reels\" in d[\"post_info\"][\"title\"] and d[\"post_info\"][\"disable_duet\"] is True'"
 check "post petite vidéo (1 chunk)" $T post video $TMPH/small.mp4 --title "Petit test" --privacy public --wait
@@ -47,8 +47,8 @@ check "chunks corrects" bash -c "curl -s -X POST -H 'Authorization: Bearer act.m
 import json,sys
 d=json.load(sys.stdin)
 ups=[v for v in d[\"uploads\"].values() if len(v)>1][0]
-total=23*1024*1024+123
-assert len(ups)==2, ups
+total=70*1024*1024+123
+assert len(ups)==total//(10*1024*1024), ups
 assert ups[0][0]==\"bytes 0-10485759/%d\"%total, ups[0]
 assert ups[-1][0].endswith(\"-%d/%d\"%(total-1,total))
 assert sum(x[1] for x in ups)==total'"

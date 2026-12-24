@@ -934,13 +934,15 @@ def chunk_plan(size, chunk_size):
         die("Fichier vide.")
     if size > MAX_VIDEO_BYTES:
         die("Vidéo trop lourde (4 Go max).")
-    if size < MIN_CHUNK or size <= chunk_size:
-        return size, 1
+    if size < MIN_CHUNK or size <= MAX_CHUNK:
+        return size, 1   # un seul morceau : chunk_size doit alors être égal à la taille exacte du fichier
     chunk_size = max(MIN_CHUNK, min(MAX_CHUNK, chunk_size))
     count = size // chunk_size  # arrondi inférieur, le dernier chunk absorbe le reste
     if size - chunk_size * (count - 1) > 128 * MB:  # le dernier chunk ne doit pas dépasser 128 Mo
         count += 1
     count = max(1, min(1000, count))
+    if count == 1:
+        return size, 1
     return chunk_size, count
 
 
